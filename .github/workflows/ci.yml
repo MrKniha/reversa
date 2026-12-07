@@ -126,7 +126,8 @@ jobs:
     env:
       # x64dbg release that provides the plugin SDK; the download is checked against this hash
       X64DBG_TAG: "2026.05.27"
-      X64DBG_SHA256: "PENDING"
+      X64DBG_ZIP: "snapshot_2026-05-27_12-11.zip"
+      X64DBG_SHA256: "d41966dfc5b435a372798245300ca0ab7bb8e48bdbf48512c6fb20fcca427697"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: x64dbg plugin SDK (pinned release, SHA-256 checked)
@@ -134,8 +135,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$X64DBG_TAG" --repo x64dbg/x64dbg --pattern 'snapshot_*.zip' --dir x64dbg-dl
-          zip=$(ls x64dbg-dl/*.zip)
+          gh release download "$X64DBG_TAG" --repo x64dbg/x64dbg --pattern "$X64DBG_ZIP" --dir x64dbg-dl
+          zip="x64dbg-dl/$X64DBG_ZIP"
           sha256sum "$zip"
           echo "$X64DBG_SHA256  $zip" | sha256sum -c -
           7z x -ox64dbg "$zip" > /dev/null
