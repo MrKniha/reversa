@@ -38,6 +38,7 @@ at once through the EventBus.
 | `src/decompiler` | `ir` (expressions and statements), `lift` (x86, x86-64, AArch64), `passes` (propagation, DCE), `structure` (if/else, while, do-while, goto), `render` (segments with a kind and a reference). |
 | `src/project` | Annotations and SQLite storage with schema v1 and migrations. The format is compatible with projects from version 0.1 (Python). |
 | `src/session` | `Session`: names, `resolve`, edits through the `UndoStack`, events, plugin views, saving. |
+| `src/sync` | Debugger sync: JSON-lines protocol over TCP 127.0.0.1, `Server` (GUI, *Debugger* menu), `Client`, and the GDB bridge `reversa gdb` (GDB/MI on a pseudo-terminal). The x64dbg plugin is in `integrations/x64dbg` (separate CMake project, needs the x64dbg SDK). See [debugger-sync.md](debugger-sync.md). |
 | `src/report` | Markdown and HTML reports and a JSON summary. |
 | `src/cli` | Command line (`analyze`, `info`, `search`, `script`, `gui`, `--demo`). |
 | `src/plugins` | Loads native plugins and scripts (`dlopen` / `LoadLibraryW`), the `rv_host` function table, isolation of failing plugins. |
@@ -144,8 +145,10 @@ roadmap. Until then the documentation warns that plugins are trusted code.
 
 ## Security model
 
-- Static analysis only. The analysed file is never run.
-- No network, no telemetry. The GUI is native and listens on no port.
+- REVERSA never runs the analysed file. Only a debugger the user starts does (debugger sync).
+- No telemetry. The GUI listens on no port, except 127.0.0.1:47100 while the user turns on
+  *Debugger → Start debugger sync*. Messages from the debugger are validated and can only move
+  the cursor and change names and comments (undoable).
 - Every read from the file goes through bounds checks; fuzz tests run in CI.
 - Plugins and scripts are not sandboxed (see above). They are loaded only from the user's plugin
   folder, `REVERSA_PLUGIN_PATH` and folders given with `--plugins`; `--no-plugins` turns them off.
@@ -175,7 +178,7 @@ roadmap. Until then the documentation warns that plugins are trusted code.
 6. Emulation (optional plugin with Unicorn, GPL-2.0).
 7. Patch mode: changing your own binaries to fix bugs and for teaching. It will never contain
    features to bypass DRM, licenses, anti-cheat or copy protection.
-8. A debugger (local, sandboxed), collaboration on a project.
+8. Own debugger view (registers, stack) on top of the debugger sync; collaboration on a project.
 
 ## Known limitations
 

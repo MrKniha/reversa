@@ -31,7 +31,7 @@ jobs:
       - name: Packages (system Qt 6 and SQLite, so the .deb depends on distribution packages)
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libsqlite3-dev qt6-base-dev libgl-dev
+          sudo apt-get install -y ninja-build libsqlite3-dev qt6-base-dev libgl-dev gdb  # gdb: test of `reversa gdb`
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
@@ -52,6 +52,7 @@ jobs:
           reversa analyze samples/bin/login_x64.elf --plugins plugin-test | grep "hello-plugin"
           reversa --demo --no-gui
           reversa gui 2>&1 | grep "no display is available"
+          reversa gdb --help | grep "Starts GDB connected to REVERSA"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: reversa-linux-x64-deb
@@ -119,11 +120,67 @@ jobs:
             reversa-windows-x64.zip
             reversa-windows-x64-setup.exe
 
+  x64dbg-plugin:
+    name: x64dbg plugin (x64dbg + x32dbg)
+    runs-on: windows-2022
+    env:
+      # x64dbg release that provides the plugin SDK; the download is checked against this hash
+      X64DBG_TAG: "2026.05.27"
+      X64DBG_SHA256: "PENDING"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: x64dbg plugin SDK (pinned release, SHA-256 checked)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$X64DBG_TAG" --repo x64dbg/x64dbg --pattern 'snapshot_*.zip' --dir x64dbg-dl
+          zip=$(ls x64dbg-dl/*.zip)
+          sha256sum "$zip"
+          echo "$X64DBG_SHA256  $zip" | sha256sum -c -
+          7z x -ox64dbg "$zip" > /dev/null
+          sdk=$(dirname "$(find x64dbg -name _plugins.h | head -1)")
+          echo "X64DBG_SDK=$(cygpath -m "$PWD/$sdk")" >> "$GITHUB_ENV"
+          ls "$sdk"
+      - name: Build reversa_sync.dp64 and reversa_sync.dp32
+        shell: bash
+        run: |
+          cmake -S integrations/x64dbg -B build64 -A x64 -DX64DBG_SDK="$X64DBG_SDK"
+          cmake --build build64 --config Release
+          cmake -S integrations/x64dbg -B build32 -A Win32 -DX64DBG_SDK="$X64DBG_SDK"
+          cmake --build build32 --config Release
+      - name: Check the exported plugin functions
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = (Get-ChildItem -Recurse "$vs\VC\Tools\MSVC" -Filter dumpbin.exe | Where-Object FullName -match 'Hostx64\\x64' | Select-Object -First 1).FullName
+          foreach ($dll in "build64/Release/reversa_sync.dp64", "build32/Release/reversa_sync.dp32") {
+            $exports = & $dumpbin /exports $dll | Out-String
+            foreach ($f in "pluginit", "plugsetup", "plugstop") {
+              if (-not ($exports -match "\b$f\b")) { echo "$dll does not export $f"; exit 1 }
+            }
+          }
+      - name: Package (reversa-x64dbg-plugin.zip)
+        shell: pwsh
+        run: |
+          $p = "reversa-x64dbg-plugin"
+          New-Item -ItemType Directory "$p/x64/plugins", "$p/x32/plugins" | Out-Null
+          Copy-Item build64/Release/reversa_sync.dp64 "$p/x64/plugins/"
+          Copy-Item build32/Release/reversa_sync.dp32 "$p/x32/plugins/"
+          Copy-Item integrations/x64dbg/README.md "$p/README.md"
+          Copy-Item LICENSE "$p/LICENSE-REVERSA.txt"
+          Invoke-WebRequest https://www.gnu.org/licenses/gpl-3.0.txt -OutFile "$p/COPYING-GPL-3.0.txt"
+          Compress-Archive $p reversa-x64dbg-plugin.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: reversa-x64dbg-plugin
+          path: reversa-x64dbg-plugin.zip
+
   # Pushing a tag like v0.2.0, or a manual run on main, publishes a GitHub release with all packages.
   release:
     name: GitHub release
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    needs: [licenses, linux, windows]
+    needs: [licenses, linux, windows, x64dbg-plugin]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -145,5 +202,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l dist
-          gh release create "$TAG" dist/reversa-windows-x64-setup.exe dist/reversa-windows-x64.zip dist/reversa_*.deb \
+          gh release create "$TAG" dist/reversa-windows-x64-setup.exe dist/reversa-windows-x64.zip dist/reversa_*.deb dist/reversa-x64dbg-plugin.zip \
             --target "$GITHUB_SHA" --title "REVERSA $TAG" --generate-notes

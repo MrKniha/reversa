@@ -31,6 +31,14 @@ Part of the program
    packages). Users can replace Qt with their own build, which meets the LGPL
    conditions. The Qt source code is available at code.qt.io. Qt is not modified.
 
+Separate package: x64dbg plugin
+-------------------------------
+reversa-x64dbg-plugin.zip (integrations/x64dbg, own CMake project, not part of the
+REVERSA program) is linked with the x64dbg plugin SDK (GPL-3.0, https://github.com/x64dbg/x64dbg),
+downloaded in CI from a pinned x64dbg release and checked by SHA-256. That package is
+distributed under GPL-3.0; its source code is MIT and in this repository. REVERSA talks to
+x64dbg and GDB only over a local socket and contains no code from them.
+
 Development tools
 -----------------
 Tests and repository checks (tools/*.cpp, tests/cpp) use only the C++ standard library

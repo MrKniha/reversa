@@ -64,15 +64,16 @@ system Qt 6.4) and Windows Server 2022 (MSVC 2022, Qt 6.8.3).
 
 | Boundary | State | Evidence |
 |---|---|---|
-| The analysed file is never run | passed | The code does not start processes on the analysed file (`src/` contains no `system`, `popen`, `CreateProcess`). |
-| No telemetry, no network | passed | `src/` uses no network; the GUI is native and listens on no port (the web server of 0.1 was removed). |
+| The analysed file is never run | passed | REVERSA does not start the analysed file. The only process it starts is GDB, on `reversa gdb` (`src/sync/gdb_bridge.cpp`); GDB runs the program only on the user's command. |
+| No telemetry, no network | passed | No telemetry. The only socket is the optional debugger sync on 127.0.0.1 (`src/sync`), off until the user starts it. |
 | No features to bypass DRM, licenses, anti-cheat | passed | [docs/safety.md](safety.md#ethics). No such feature exists. |
 | Locked dependencies and license check | passed | Pinned git tag (Capstone), vcpkg baseline, Actions pinned to commits, job `licenses`. Tests and tools need no extra packages. |
 | Plugins and scripts are sandboxed | **failed** (known limitation) | Error isolation yes, sandbox no. Documented in plugin-tutorial.md, safety.md and SECURITY.md. Roadmap. |
 
 ## Deviations from the specification
 
-- No debugger (NICE-TO-HAVE, item 22).
+- No own debugger (NICE-TO-HAVE, item 22). Instead REVERSA syncs with x64dbg and GDB
+  ([debugger-sync.md](debugger-sync.md)).
 - The specification asked for Slovak documentation; at the user's request the whole project
   (code, GUI, documentation) is in English. The GUI is also available in Slovak, German, French
   and Chinese.

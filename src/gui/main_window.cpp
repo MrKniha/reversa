@@ -150,6 +150,8 @@ void MainWindow::build_commands() {
         {"plugins", tr("Plugins"), QKeySequence()},
         {"diagnostics", tr("Load diagnostics"), QKeySequence()},
         {"relocations", tr("Relocations"), QKeySequence()},
+        {"sync", tr("Start debugger sync"), QKeySequence()},
+        {"sync_bp", tr("Set breakpoint in debugger"), QKeySequence("F2")},
         {"theme", tr("Toggle light/dark theme"), QKeySequence("Ctrl+Shift+T")},
         {"settings", tr("Settings…"), QKeySequence("Ctrl+,")},
         {"help", tr("Getting started guide"), QKeySequence::HelpContents},
@@ -189,6 +191,9 @@ void MainWindow::build_commands() {
     add("plugins", [this] { cmd_plugins(); });
     add("diagnostics", [this] { cmd_diagnostics(); });
     add("relocations", [this] { cmd_relocations(); });
+    add("sync", [this] { cmd_sync(command("sync")->isChecked()); });
+    command("sync")->setCheckable(true);
+    add("sync_bp", [this] { cmd_sync_breakpoint(); });
     add("theme", [this] {
         settings_.theme = settings_.theme == "dark" ? "light" : "dark";
         settings_.save();
@@ -227,8 +232,14 @@ void MainWindow::build_ui() {
     adv->addSeparator();
     for (auto id : {"plugins", "diagnostics", "relocations"}) adv->addAction(command(id));
     adv->addSeparator();
-    auto* future = adv->addAction(tr("Patching, diffing, emulation and debugger: in later versions (see docs/architecture.md)"));
+    auto* future = adv->addAction(tr("Patching, diffing and emulation: in later versions (see docs/architecture.md)"));
     future->setEnabled(false);
+    auto* dbg = menuBar()->addMenu(tr("&Debugger"));
+    dbg->addAction(command("sync"));
+    dbg->addAction(command("sync_bp"));
+    dbg->addSeparator();
+    for (auto text : {tr("Windows: x64dbg with the REVERSA sync plugin"), tr("Linux: start GDB with “reversa gdb PROGRAM”")})
+        dbg->addAction(text)->setEnabled(false);
     auto* view = menuBar()->addMenu(tr("&View"));
     view->addAction(command("theme"));
     view->addAction(command("settings"));
@@ -504,7 +515,11 @@ void MainWindow::build_ui() {
     cancel_btn_ = new QPushButton(tr("Cancel"));
     cancel_btn_->hide();
     connect(cancel_btn_, &QPushButton::clicked, this, &MainWindow::cancel_analysis);
+    sync_status_ = new QLabel;
+    sync_status_->setObjectName("sync_status");
+    sync_status_->hide();
     statusBar()->addWidget(status_, 1);
+    statusBar()->addPermanentWidget(sync_status_);
     statusBar()->addPermanentWidget(progress_);
     statusBar()->addPermanentWidget(cancel_btn_);
 }
@@ -564,7 +579,8 @@ void MainWindow::start_session(std::unique_ptr<Session> s, const QString& label)
     history_.clear();
     seen_revision_ = 0;
     if (!args_.no_plugins) session_->plugins = plugins::load(*session_, args_.plugin_dirs);
-    event_sub_ = session_->events.subscribe("*", [this](const Event&) {
+    event_sub_ = session_->events.subscribe("*", [this](const Event& e) {
+        sync_event(e);
         QMetaObject::invokeMethod(this, [this] { schedule_refresh(); }, Qt::QueuedConnection);
     });
     cancel_ = false;
@@ -679,6 +695,7 @@ void MainWindow::update_actions() {
         command(id)->setEnabled(ready);
     command("undo")->setEnabled(ready && session_->undo_stack.can_undo());
     command("redo")->setEnabled(ready && session_->undo_stack.can_redo());
+    command("sync_bp")->setEnabled(ready && sync_);
     command("open")->setEnabled(!busy());
     command("demo")->setEnabled(!busy());
     search_box_->setEnabled(ready);
@@ -690,6 +707,8 @@ void MainWindow::go_to(Addr addr, bool record) {
     auto& a = *session_->analysis;
     if (record && current_addr_ && *current_addr_ != addr) history_.push_back(*current_addr_);
     current_addr_ = addr;
+    if (sync_ && !sync_applying_)
+        sync_->send({"goto", sync::module_name(session_->binary.path), addr - session_->binary.base, addr, ""});
     const Function* fn = a.function(addr);
     if (!fn) fn = a.function_containing(addr);
     if (fn && (!current_func_ || *current_func_ != fn->addr)) {
@@ -1308,6 +1327,109 @@ void MainWindow::cmd_plugins() {
         }
     }
     show_table(this, tr("Plugins"), intro, {tr("Name"), tr("Version"), tr("Status"), tr("Hooks"), tr("Error"), tr("Description")}, rows);
+}
+
+}  // namespace rv::gui
+
+// ------------------------------------------------------------ debugger sync
+namespace rv::gui {
+
+void MainWindow::cmd_sync(bool on) {
+    if (!on) {
+        if (sync_timer_) sync_timer_->stop();
+        sync_.reset();
+        message(tr("Debugger sync stopped."));
+    } else if (!sync_) {
+        auto server = std::make_unique<sync::Server>();
+        std::string err;
+        if (!server->start(sync::DEFAULT_PORT, &err)) {
+            command("sync")->setChecked(false);
+            show_error(tr("Debugger sync"), tr("Debugger sync could not start. Is another REVERSA window already syncing?"), q(err));
+            return;
+        }
+        sync_ = std::move(server);
+        if (!sync_timer_) {
+            sync_timer_ = new QTimer(this);
+            sync_timer_->setInterval(100);
+            connect(sync_timer_, &QTimer::timeout, this, &MainWindow::poll_debugger_sync);
+        }
+        sync_timer_->start();
+    }
+    command("sync")->setChecked(bool(sync_));
+    update_sync_status();
+    update_actions();
+}
+
+void MainWindow::update_sync_status() {
+    sync_status_->setVisible(bool(sync_));
+    if (!sync_) return;
+    auto clients = sync_->clients();
+    if (clients.empty()) {
+        sync_status_->setText(tr("Debugger sync: waiting on port %1").arg(sync_->port()));
+    } else {
+        QStringList names;
+        for (auto& c : clients) names << q(c);
+        sync_status_->setText(tr("Debugger sync: %1").arg(names.join(", ")));
+    }
+}
+
+void MainWindow::poll_debugger_sync() {
+    if (!sync_) return;
+    update_sync_status();
+    auto msgs = sync_->take();
+    if (!session_ || !session_->analysis || busy()) return;
+    const Binary& b = session_->binary;
+    for (auto& m : msgs) {
+        if (m.type == "hello" || m.type == "breakpoint") continue;
+        Addr addr;
+        if (m.module.empty() && m.va) addr = *m.va;  // the debugger did not know the module: plain address
+        else if (sync::same_module(m.module, b.path)) addr = b.base + m.rva;
+        else continue;  // another module (a DLL, libc, ...)
+        sync_applying_ = true;
+        try {
+            if (m.type == "goto") {
+                if (!current_addr_ || *current_addr_ != addr) go_to(addr);
+            } else if (m.type == "name") {
+                auto it = session_->annotations.names.find(addr);
+                std::string now = it == session_->annotations.names.end() ? std::string() : it->second;
+                if (now != m.text) session_->rename(addr, m.text);
+            } else if (m.type == "comment") {
+                auto it = session_->annotations.comments.find(addr);
+                std::string now = it == session_->annotations.comments.end() ? std::string() : it->second;
+                if (now != m.text) session_->set_comment(addr, m.text);
+            }
+        } catch (const ReversaError& e) {
+            message(tr("Debugger sync: %1").arg(q(e.what())), 8000);
+        }
+        sync_applying_ = false;
+    }
+}
+
+void MainWindow::sync_event(const Event& e) {
+    if (!sync_ || sync_applying_ || !session_) return;
+    auto it = e.data.find("addr");
+    if (it == e.data.end() || !std::holds_alternative<uint64_t>(it->second)) return;
+    Addr addr = std::get<uint64_t>(it->second);
+    sync::Message m{"", sync::module_name(session_->binary.path), addr - session_->binary.base, addr, ""};
+    if (e.topic == "renamed") {
+        m.type = "name";
+        auto n = session_->annotations.names.find(addr);
+        if (n != session_->annotations.names.end()) m.text = n->second;  // "" = back to the default name
+    } else if (e.topic == "comment") {
+        m.type = "comment";
+        auto v = e.data.find("value");
+        if (v != e.data.end() && std::holds_alternative<std::string>(v->second)) m.text = std::get<std::string>(v->second);
+    } else {
+        return;
+    }
+    sync_->send(m);
+}
+
+void MainWindow::cmd_sync_breakpoint() {
+    if (!sync_ || !session_ || !current_addr_) return;
+    Addr a = *current_addr_;
+    sync_->send({"breakpoint", sync::module_name(session_->binary.path), a - session_->binary.base, a, ""});
+    message(sync_->clients().empty() ? tr("No debugger is connected.") : tr("Breakpoint sent to the debugger: %1").arg(hexq(a)));
 }
 
 }  // namespace rv::gui
