@@ -35,7 +35,9 @@
 - Plugins and scripts in C/C++ over a stable C interface.
 - Markdown, HTML and JSON reports, also without the GUI (`reversa analyze`).
 - Interface in English, Slovak, German, French and Chinese, with a light and a dark theme.
-- Static analysis only: REVERSA never runs the file. No cloud, no telemetry.
+- Debugger sync with x64dbg (Windows) and GDB (Linux): REVERSA follows the debugger, and names,
+  comments and breakpoints go both ways ([docs/debugger-sync.md](docs/debugger-sync.md)).
+- REVERSA itself never runs the file; only a debugger you start does. No cloud, no telemetry.
 
 > Version 0.2.2. The pseudocode is an estimate: types are inferred from access sizes, so check
 > important conclusions in the listing.
@@ -49,6 +51,7 @@ Download a package from the [latest release](https://github.com/MrKniha/reversa/
 | Windows 10/11 (64-bit) | `reversa-windows-x64-setup.exe` | run the installer, then type *REVERSA* in Windows search |
 | Windows, portable | `reversa-windows-x64.zip` | unpack and run `bin\reversa-gui.exe` |
 | Linux Ubuntu 24.04+, Debian 13+ | `reversa_0.2.2_amd64.deb` | `sudo apt install ./reversa_0.2.2_amd64.deb`, then find REVERSA in the app menu |
+| x64dbg plugin (optional) | `reversa-x64dbg-plugin.zip` | copy into x64dbg's `plugins` folders, see [debugger sync](docs/debugger-sync.md) |
 
 Packages of every commit on `main` are also on the [Actions page](https://github.com/MrKniha/reversa/actions/workflows/ci.yml) under *Artifacts*.
 To build from source, see [docs/building.md](docs/building.md).
@@ -60,6 +63,7 @@ reversa --demo                                   # sample CTF task with a guide
 reversa gui program.exe                          # your own file in the GUI
 reversa analyze program.elf --report report.md   # report without the GUI
 reversa script strcmp_callers.so program.elf     # C++ script
+reversa gdb ./program                            # Linux: GDB synced with the REVERSA GUI
 ```
 
 Find the password in the demo in 10 minutes: [docs/quickstart.md](docs/quickstart.md).
@@ -71,6 +75,7 @@ Find the password in the demo in 10 minutes: [docs/quickstart.md](docs/quickstar
 | [Quick start](docs/quickstart.md) | First analysis, GUI panels, keyboard shortcuts |
 | [Tutorials](docs/tutorials.md) | Find `main`, understand a loop, other architectures |
 | [Scripts](docs/scripting-tutorial.md) and [plugins](docs/plugin-tutorial.md) | Extensions in C/C++ |
+| [Debugger sync](docs/debugger-sync.md) | x64dbg plugin (Windows) and `reversa gdb` (Linux) |
 | [Building](docs/building.md) | Build from source and tests |
 | [Safety and ethics](docs/safety.md) | Working safely with malware, what REVERSA does not do |
 | [Architecture](docs/architecture.md) | How REVERSA is built, roadmap |

@@ -17,6 +17,7 @@
 #include "gui/dialogs.hpp"
 #include "gui/views.hpp"
 #include "session/session.hpp"
+#include "sync/sync.hpp"
 
 class QLabel;
 class QLineEdit;
@@ -55,6 +56,8 @@ public:
     void cancel_analysis();
     QAction* command(const QString& id) const;
     QTabWidget* tabs() const { return tabs_; }
+    sync::Server* debugger_sync() const { return sync_.get(); }  // null while sync is off
+    void poll_debugger_sync();                                   // applies what the debuggers sent (timer, tests)
 
     // Replaceable for tests: text prompt (nullopt = cancelled) and "unsaved changes" question.
     std::function<std::optional<QString>(const QString& title, const QString& label, const QString& value)> prompt;
@@ -116,6 +119,10 @@ private:
     void cmd_plugins();
     void cmd_relocations();
     void cmd_onboarding();
+    void cmd_sync(bool on);
+    void cmd_sync_breakpoint();
+    void sync_event(const Event& e);  // session edit -> debuggers
+    void update_sync_status();
     void on_link(const QUrl& url);
     void message(const QString& text, int ms = 5000);
     void report_error(const std::exception& e);
@@ -136,6 +143,12 @@ private:
     std::vector<CommandDef> command_defs_;
     std::map<QString, QAction*> actions_;
     bool first_show_ = true;
+
+    // debugger sync (x64dbg plugin, `reversa gdb`)
+    std::unique_ptr<sync::Server> sync_;
+    QTimer* sync_timer_ = nullptr;
+    QLabel* sync_status_ = nullptr;
+    std::atomic<bool> sync_applying_{false};  // applying a debugger's change: do not echo it back
 
     // widgets
     QLineEdit* search_box_ = nullptr;

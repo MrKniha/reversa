@@ -22,6 +22,7 @@
 #include "core/text.hpp"
 #include "report/report.hpp"
 #include "session/session.hpp"
+#include "sync/sync.hpp"
 
 #ifdef _WIN32
 #include <io.h>
@@ -48,7 +49,7 @@ namespace {
 
 constexpr int EXIT_OK = 0, EXIT_ERROR = 1, EXIT_USAGE = 2;
 
-const char* HELP = R"(usage: reversa [-h] [--version] [--demo] [--no-gui] {analyze,gui,info,search,script} ...
+const char* HELP = R"(usage: reversa [-h] [--version] [--demo] [--no-gui] {analyze,gui,info,search,script,gdb} ...
 
 REVERSA: open-source reverse engineering tool.
 
@@ -64,6 +65,7 @@ commands:
   search FILE         search a file: --string TEXT [--regex] | --hex '48 8b ?? 05' |
                       --insn REGEX | --code REGEX (regex over pseudocode)
   script LIBRARY [ARGS...]  run a C/C++ script (shared library, see docs/scripting-tutorial.md)
+  gdb [GDB ARGS...]   Linux: start GDB synced with the REVERSA GUI (see docs/debugger-sync.md)
 
 common options:
   --arch {x86,x86-64,arm,arm64}   set the architecture by hand (for raw data)
@@ -306,6 +308,8 @@ int main(const std::vector<std::string>& argv) {
 }
 
 static int run(const std::vector<std::string>& argv) {
+    if (!argv.empty() && argv[0] == "gdb")  // everything after `gdb` belongs to GDB
+        return sync::gdb_main(std::vector<std::string>(argv.begin() + 1, argv.end()));
     Args a;
     try {
         a = parse(argv);

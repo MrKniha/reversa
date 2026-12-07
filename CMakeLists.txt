@@ -38,10 +38,14 @@ endforeach()
 
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS
   src/core/*.cpp src/formats/*.cpp src/disasm/*.cpp src/analysis/*.cpp src/decompiler/*.cpp
-  src/project/*.cpp src/session/*.cpp src/report/*.cpp src/plugins/*.cpp)
+  src/project/*.cpp src/session/*.cpp src/report/*.cpp src/plugins/*.cpp src/sync/*.cpp)
 add_library(reversa_core STATIC ${CORE_SOURCES})
 target_include_directories(reversa_core PUBLIC src sdk/include)
-target_link_libraries(reversa_core PUBLIC capstone SQLite::SQLite3 ${CMAKE_DL_LIBS})
+find_package(Threads REQUIRED)
+target_link_libraries(reversa_core PUBLIC capstone SQLite::SQLite3 Threads::Threads ${CMAKE_DL_LIBS})
+if(WIN32)
+  target_link_libraries(reversa_core PUBLIC ws2_32)  # debugger sync (src/sync)
+endif()
 target_compile_definitions(reversa_core PUBLIC REVERSA_VERSION="${PROJECT_VERSION}")
 
 include(cmake/embed.cmake)
