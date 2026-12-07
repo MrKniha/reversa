@@ -39,7 +39,7 @@
   comments and breakpoints go both ways ([docs/debugger-sync.md](docs/debugger-sync.md)).
 - REVERSA itself never runs the file; only a debugger you start does. No cloud, no telemetry.
 
-> Version 0.2.2. The pseudocode is an estimate: types are inferred from access sizes, so check
+> Version 0.3.0. The pseudocode is an estimate: types are inferred from access sizes, so check
 > important conclusions in the listing.
 
 ## Installation
@@ -50,7 +50,7 @@ Download a package from the [latest release](https://github.com/MrKniha/reversa/
 |---|---|---|
 | Windows 10/11 (64-bit) | `reversa-windows-x64-setup.exe` | run the installer, then type *REVERSA* in Windows search |
 | Windows, portable | `reversa-windows-x64.zip` | unpack and run `bin\reversa-gui.exe` |
-| Linux Ubuntu 24.04+, Debian 13+ | `reversa_0.2.2_amd64.deb` | `sudo apt install ./reversa_0.2.2_amd64.deb`, then find REVERSA in the app menu |
+| Linux Ubuntu 24.04+, Debian 13+ | `reversa_0.3.0_amd64.deb` | `sudo apt install ./reversa_0.3.0_amd64.deb`, then find REVERSA in the app menu |
 | x64dbg plugin (optional) | `reversa-x64dbg-plugin.zip` | copy into x64dbg's `plugins` folders, see [debugger sync](docs/debugger-sync.md) |
 
 Packages of every commit on `main` are also on the [Actions page](https://github.com/MrKniha/reversa/actions/workflows/ci.yml) under *Artifacts*.
